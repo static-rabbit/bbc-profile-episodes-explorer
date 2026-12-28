@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width,initial-scale=1" />
+	<link rel="shortcut icon" href="https://www.google.com/s2/favicons?sz=64&domain=bbc.com/" />
+	<link href="https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.1/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-B/GM4XqrwHnWXNOWMbloTmrYXZg10cakYGmpfsR/bbzQ6JAJI4ihuyADKLnBgrCe" crossorigin="anonymous">
+	<link href="https://cdn.datatables.net/3.1.8/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+	<link href="https://cdn.datatables.net/buttons/4.1.4/css/buttons.bootstrap5.min.css" rel="stylesheet">
+	<link href="https://cdn.datatables.net/responsive/4.1.1/css/responsive.dataTables.min.css" rel="stylesheet">
+	<title>BBC Profile Episodes Archive Explorer</title>
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Iosevka/6.0.0/iosevka/iosevka.min.css">
+	<style>
+		td{font-family: "Iosevka Web", ui-monospace, monospace; font-size:12px;}
+		.dt-search{text-align:left !important;}
+		/* Long text wraps in a readable column instead of one very wide line */
+		#e td.long-text{white-space: normal; min-width: 18rem;}
+		#e td.full-text{white-space: normal; min-width: 32rem;}
+		/* Thumbnails under each name, only shown when "Show Image" is ticked */
+		#e .thumb{display: none;}
+		#e.show-images .thumb{display: block;}
+		#e .thumb img{display: block; width: 320px; height: 180px; object-fit: cover;}
+		/* Grid View: images wrap to fit the window at whichever size is chosen */
+		#gridView{display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 16px;}
+		#gridView[hidden], #tableView[hidden], #sizeBox[hidden], #namesBox[hidden], #filterBox[hidden]{display: none !important;}
+		#gridView .episode{width: calc(var(--image-width) + 12px); max-width: 100%; padding: 6px; border-radius: 6px;}
+		#gridView .caption a{color: inherit;}
+		#gridView a[data-index]{display: block;}
+		/* Names under the images, only shown when "Show names" is ticked */
+		#gridView .caption{display: none; text-align: center; font-size: 12px; overflow-wrap: anywhere;}
+		#gridView.show-names .caption{display: block;}
+		#gridView .text-nowrap{white-space: nowrap;}
+		#gridView .details{color: light-dark(#495057, #ced4da);}
+		#gridView img{display: block; max-width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: #8884;}
+		.episode-tooltip{--bs-tooltip-max-width: 340px; text-align: left;}
+	</style>
+</head>
+<body>
+	<div class="container-fluid">
+		<hr>
+		<h1>BBC Profile Episodes Archive Explorer</h1>
+		<nav aria-label="breadcrumb" style="border-bottom:1px solid #ccc; border-top:1px solid #ccc; margin-bottom: 10px;">
+			<ol class="breadcrumb">
+				<li class="breadcrumb-item">
+					<a class="breadcrumb-link" href="https://static-rabbit.github.io/">Home</a>
+				</li>
+				<li class="breadcrumb-divider">/</li>
+				<li class="breadcrumb-item">
+					<a class="breadcrumb-link" href="#">BBC Profile Episodes Archive Explorer</a>
+				</li>
+			</ol>
+		</nav>
+		<div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+			<label class="d-inline-flex align-items-center gap-1"><input type="radio" name="view" value="table" checked> Table View</label>
+			<label class="d-inline-flex align-items-center gap-1"><input type="radio" name="view" value="grid"> Grid View</label>
+			<label id="sizeBox" class="d-inline-flex align-items-center gap-2" hidden>Image size
+				<select id="imageSize" class="form-select form-select-sm" style="width: auto;" autocomplete="off">
+					<option value="80x45">80 × 45</option>
+					<option value="160x90">160 × 90</option>
+					<option value="320x180" selected>320 × 180</option>
+					<option value="480x270">480 × 270</option>
+					<option value="640x360">640 × 360</option>
+					<option value="1280x720">1280 × 720</option>
+				</select>
+			</label>
+			<label id="namesBox" class="d-inline-flex align-items-center gap-1" hidden><input type="checkbox" id="showNames" checked autocomplete="off"> Show names</label>
+		</div>
+		<div id="filterBox" class="d-flex flex-wrap align-items-center gap-3 mb-2" hidden>
+			<label class="d-inline-flex align-items-center gap-2">Category
+				<select id="categoryFilter" class="form-select form-select-sm" style="width: auto; max-width: 16rem;" autocomplete="off"><option value="">All</option></select>
+			</label>
+			<label class="d-inline-flex align-items-center gap-2">Gender
+				<select id="genderFilter" class="form-select form-select-sm" style="width: auto;" autocomplete="off"><option value="">All</option></select>
+			</label>
+			<label class="d-inline-flex align-items-center gap-2">Intro
+				<input type="search" id="introFilter" class="form-control form-control-sm" placeholder="Words in the intro" autocomplete="off">
+			</label>
+			<span id="matchCount" role="status"></span>
+		</div>
+		<hr>
+		<div id="gridView" hidden></div>
+		<div id="tableView">
+		<label class="d-inline-flex align-items-center gap-2 mb-2">
+			<input type="checkbox" id="showImages"> Show Images
+		</label>
+		<hr>
+		<table id="e" class="table table-bordered table-striped table-sm nowrap">
+			<thead>
+				<tr>
+					<th>#</th>
+					<th>Person</th>
+					<th>DateTime</th>
+					<th>Date</th>
+					<th>Year</th>
+					<th><abbr title="Appearance Count">Count</abbr></th>
+					<th>Category</th>
+					<th>Gender</th>
+					<th>Presenter</th>
+					<th>Intro</th>
+					<th>FullText1</th>
+					<th>FullText2</th>
+					<th>URL</th>
+					<th>Image URL</th>
+				</tr>
+			</thead>
+			<tbody id="data"></tbody>
+		</table>
+		</div>
+	</div>
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+	<script src="https://cdn.datatables.net/3.1.8/js/dataTables.min.js"></script>
+	<script src="https://cdn.datatables.net/3.1.8/js/dataTables.bootstrap5.min.js"></script>
+	<script src="https://cdn.datatables.net/buttons/4.1.4/js/dataTables.buttons.min.js"></script>
+	<script src="https://cdn.datatables.net/buttons/4.1.4/js/buttons.bootstrap5.min.js"></script>
+	<script src="https://cdn.datatables.net/buttons/4.1.4/js/buttons.html5.min.js"></script>
+	<script src="https://cdn.datatables.net/buttons/4.1.4/js/buttons.print.min.js"></script>
+	<script src="https://cdn.datatables.net/responsive/4.1.1/js/dataTables.responsive.min.js"></script>
+	<script src="bbc-profile-episode-archives.js"></script>
+	<script type="module">
+// Bootstrap 6 ships as an ES module; this bundle includes Floating UI for tooltips.
+import { Tooltip } from 'https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.1/dist/js/bootstrap.bundle.min.js';
+
+// bbc-profile-episodes.js provides "archiveData": a flat list with one object per episode.
+// Build one table row per episode, in the same order as the <th> headings.
+const rows = [];
+
+// The data holds large (1200x675) image addresses. Swap the size part of one,
+// e.g. /1200x675/ becomes /320x180/, so small pictures download quickly.
+const resize = (url, size) => url.replace(/\/\d+x\d+\//, `/${size}/`);
+
+for (const episode of archiveData) {
+	const { Person, DateTime, Date, Year, Appearances, Category, Gender,
+		Presenter, Intro, FullText1, FullText2, URL, Image } = episode;
+
+	// Same order as the <th> headings. The first value is the "#" column.
+	rows.push([rows.length + 1, Person, DateTime, Date, Year, Appearances, Category,
+		Gender, Presenter, Intro, FullText1, FullText2, URL, Image]);
+}
+
+// Add an empty second header row for the filters. It must exist BEFORE DataTables
+// starts, so that hiding a column also hides that column's filter.
+const titleCells = document.querySelector('#e thead tr');
+const filterRow = document.querySelector('#e thead').insertRow();
+for (let i = 0; i < titleCells.cells.length; i++) {
+	filterRow.appendChild(document.createElement('th'));
+}
+
+// DataTables creates the table rows from the array.
+const table = new DataTable('#e', {
+	titleRow: 0,      // Keep titles and sorting on the first header row
+	data: rows,
+	order: [],
+	paging: true,    // 50 episodes per page to start with
+	pageLength: 50,
+ 	responsive: true,
+	columnDefs: [{
+		targets: [2, 4, 10, 11, 12, 13],   // DateTime, full texts and URLs start hidden;
+		visible: false     // turn them on with the column visibility button
+	}, {
+		targets: [2, 3, 4, 6, 7, 8, 12, 13],
+		render: DataTable.render.text()   // Show the data as text, never as HTML
+	}, {
+		targets: 9,   // Intro
+		className: 'long-text',
+		render: DataTable.render.text()
+	}, {
+		targets: [10, 11],   // FullText1 and FullText2
+		className: 'full-text',
+		render: DataTable.render.text()
+	}, {
+		targets: 1,   // Person column
+		render: (name, type, row) => {
+			// Sorting and searching still use the plain name.
+			if (type !== 'display') return name;
+
+			const link = document.createElement('a');
+			link.href = row[12];
+			link.target = '_blank';   // Open the episode in a new tab
+			link.rel = 'noopener';
+			link.textContent = name || '(no name)';
+			const image = row[13];
+			if (!image) return link.outerHTML;
+
+			// A second link to the same episode, wrapped around the image.
+			const thumb = link.cloneNode(false);
+			thumb.className = 'thumb';
+			thumb.tabIndex = -1;   // Keyboard users already have the name link
+			thumb.setAttribute('aria-hidden', 'true');
+
+			const img = document.createElement('img');
+			img.setAttribute('loading', 'lazy');   // Must be set before src
+			img.width = 320;        // Reserve the space, so off-screen images stay unloaded
+			img.height = 180;
+			img.alt = '';
+			img.src = resize(image, '320x180');
+			thumb.append(img);
+
+			return link.outerHTML + thumb.outerHTML;
+		}
+	}],
+	layout: {
+		// "top2" is the row above "top". The bottom row keeps its default info and paging.
+		top2Start: [{
+			// Rows per page. A value of -1 shows every record.
+			pageLength: { menu: [50, 100, 500, 1000, { label: 'All', value: -1 }] }
+		}, {
+			buttons: ['copy', 'csv', 'excel', 'pdf', 'print', 'colvis']
+		}],
+		top2End: 'search',
+		topStart: 'info',     // "Showing 1 to 50 of 891 entries"
+		topEnd: 'paging'
+	}
+});
+
+// Put one filter in each cell of the second header row.
+const DROPDOWNS = [4, 6, 7, 8];   // Year, Category, Gender, Presenter. Column numbers start at 0
+
+table.columns().every(function (index) {
+	const column = this;
+	const title = column.title();
+	const cell = column.header(1);   // This column's cell in the filter row
+	let field;
+
+	if (DROPDOWNS.includes(index)) {
+		// Dropdown of the column's distinct values, in alphabetical order.
+		field = document.createElement('select');
+		field.className = 'form-select form-select-sm';
+		field.add(new Option('All', ''));
+		// Show the count in the label; the value stays as the plain name for filtering.
+		const totals = {};
+		column.data().toArray().forEach(value => totals[value] = (totals[value] || 0) + 1);
+		// Blank values are skipped here: an empty option value already means "All".
+		Object.keys(totals).filter(Boolean).sort().forEach(name => field.add(new Option(`${name} (${totals[name]})`, name)));
+
+		field.addEventListener('change', () => {
+			// A name: that exact value only. "All": no filter.
+			// All options are set each time, because DataTables remembers the last ones.
+			column.search(field.value, { exact: field.value !== '' }).draw();
+		});
+	} else {
+		field = document.createElement('input');
+		field.type = 'search';
+		field.placeholder = 'Search';
+		field.className = 'form-control form-control-sm';
+
+		field.addEventListener('input', () => column.search(field.value).draw());
+	}
+
+	field.setAttribute('aria-label', 'Filter by ' + title);
+	field.style.minWidth = index === 0 ? '4rem' : '6rem';
+	field.style.width = '100%';
+	cell.appendChild(field);
+});
+
+// "Show Image" tick box: shows or hides the images under the names.
+const showImages = document.getElementById('showImages');
+
+function updateImages() {
+	document.getElementById('e').classList.toggle('show-images', showImages.checked);
+	table.columns.adjust();   // Re-fit the column widths
+}
+
+showImages.addEventListener('change', updateImages);
+updateImages();   // Some browsers keep the tick after a reload
+
+// Grid View: one linked image per episode.
+const grid = document.getElementById('gridView');
+const imageSize = document.getElementById('imageSize');
+
+// The image address at the size picked in the drop-down.
+const sized = url => resize(url, imageSize.value);
+
+// Bootstrap's subtle themes, in the order the documentation lists them.
+const THEMES = ['primary', 'accent', 'success', 'danger', 'warning', 'info', 'inverse', 'secondary'];
+
+// Built the first time Grid View is opened.
+function buildGrid() {
+	const items = document.createDocumentFragment();
+	archiveData.forEach((episode, index) => {
+		if (!episode.Image) return;
+		const link = document.createElement('a');
+		link.href = episode.URL;
+		link.target = '_blank';
+		link.rel = 'noopener';
+		link.dataset.index = index;   // Tells the tooltip which episode this is
+		const img = document.createElement('img');
+		img.loading = 'lazy';         // Only fetch images near the screen
+		img.alt = episode.Person;
+		link.append(img);
+
+		// Caption: linked name, then date and category as plain grey text.
+		const name = link.cloneNode(false);
+		delete name.dataset.index;   // The tooltip is for the image only
+		name.textContent = episode.Person || '(no name)';
+		const details = document.createElement('span');
+		details.className = 'details';
+		details.textContent = episode.Category;
+		const caption = document.createElement('div');
+		caption.className = 'caption';
+		const date = document.createElement('span');
+		date.className = 'details text-nowrap';   // Keeps the date on one line
+		date.textContent = episode.Date;
+		caption.append(name, ' ', date, ' ', details);
+
+		const item = document.createElement('div');
+		item.className = 'episode';
+		item.append(link, caption);
+		items.append(item);
+	});
+	grid.append(items);
+	resizeImages();
+	filterGrid();
+}
+
+// Grid View filters. An episode must match all of them.
+const categoryFilter = document.getElementById('categoryFilter');
+const introFilter = document.getElementById('introFilter');
+
+// Fill a drop-down with the values in the data and how many episodes each has.
+function fillFilter(select, key) {
+	const totals = {};
+	archiveData.forEach(episode => totals[episode[key]] = (totals[episode[key]] || 0) + 1);
+	Object.keys(totals).filter(Boolean).sort((a, b) => a.localeCompare(b)).forEach(value =>
+		select.add(new Option(`${value} (${totals[value]})`, value)));
+	if (totals['']) select.add(new Option(`Not recorded (${totals['']})`, '(blank)'));
+}
+fillFilter(categoryFilter, 'Category');
+const genderFilter = document.getElementById('genderFilter');
+fillFilter(genderFilter, 'Gender');
+
+const matches = (select, value) => !select.value || select.value === (value || '(blank)');
+
+function filterGrid() {
+	const words = introFilter.value.trim().toLowerCase();
+	let shown = 0;
+	for (const item of grid.children) {
+		const episode = archiveData[item.firstElementChild.dataset.index];
+		item.hidden = !(matches(categoryFilter, episode.Category)
+			&& matches(genderFilter, episode.Gender)
+			&& episode.Intro.toLowerCase().includes(words));
+		if (item.hidden) continue;
+		// The remainder (%) starts the colours again at primary after secondary.
+		item.className = `episode theme-${THEMES[shown % THEMES.length]} theme-subtle`;
+		shown++;
+	}
+	document.getElementById('matchCount').textContent =
+		shown ? `${shown} of ${grid.children.length} episodes` : 'No episodes match. Try changing a filter.';
+}
+
+categoryFilter.addEventListener('change', filterGrid);
+genderFilter.addEventListener('change', filterGrid);
+introFilter.addEventListener('input', filterGrid);
+
+function resizeImages() {
+	const [width, height] = imageSize.value.split('x');
+	grid.style.setProperty('--image-width', `${width}px`);   // Long names wrap to the image's width
+	for (const link of grid.querySelectorAll('a[data-index]')) {
+		const img = link.firstElementChild;
+		img.width = width;    // Set the size before src, so lazy loading works
+		img.height = height;
+		img.src = sized(archiveData[link.dataset.index].Image);
+	}
+}
+
+// Tooltip contents are built with textContent, so the data is never read as HTML.
+function episodeDetails(link) {
+	const episode = archiveData[link.dataset.index];
+	const box = document.createElement('div');
+	for (const [label, key] of [['Person', 'Person'], ['Date', 'Date'], ['Category', 'Category'], ['Intro', 'Intro']]) {
+		const line = document.createElement('div');
+		const name = document.createElement('strong');
+		name.textContent = `${label}: `;
+		line.append(name, episode?.[key] || 'Not recorded');
+		box.append(line);
+	}
+	return box;
+}
+
+// One delegated tooltip handles every image, including ones added later.
+new Tooltip(grid, {
+	selector: 'a[data-index]',
+	title: episodeDetails,
+	html: true,
+	customClass: 'episode-tooltip'
+});
+
+imageSize.addEventListener('change', resizeImages);
+
+// "Show names" tick box: shows or hides Person under each image.
+const showNames = document.getElementById('showNames');
+const updateNames = () => grid.classList.toggle('show-names', showNames.checked);
+showNames.addEventListener('change', updateNames);
+updateNames();   // Apply the default tick when the page loads
+
+// Switch between Table View and Grid View.
+const views = document.querySelectorAll('input[name="view"]');
+
+function updateView() {
+	const showGrid = document.querySelector('input[name="view"]:checked').value === 'grid';
+	document.getElementById('tableView').hidden = showGrid;
+	document.getElementById('sizeBox').hidden = !showGrid;
+	document.getElementById('namesBox').hidden = !showGrid;
+	document.getElementById('filterBox').hidden = !showGrid;
+	grid.hidden = !showGrid;
+	if (showGrid && !grid.children.length) buildGrid();
+	if (!showGrid) table.columns.adjust();
+}
+
+views.forEach(radio => radio.addEventListener('change', updateView));
+updateView();   // Some browsers keep the choice after a reload
+</script>
+</body>
+</html>
